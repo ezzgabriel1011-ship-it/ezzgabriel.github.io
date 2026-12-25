@@ -234,6 +234,22 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:90px;z-inde
 .nye p{margin:10px auto}
 .chispa{position:fixed;z-index:300;width:8px;height:8px;border-radius:50%;pointer-events:none}
 
+#arbol{display:block;width:100%;height:340px;touch-action:pan-y;cursor:grab;border-radius:22px;background:radial-gradient(circle at 50% 40%,#24573f,#10291d)}
+.tree-ui{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
+.barra{height:10px;border-radius:99px;background:rgba(255,255,255,.6);overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--pine));transition:width .6s var(--spring)}
+.doors .door{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 0 8px;border-radius:18px}
+.doors .door::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:9px;margin-left:-4.5px;background:rgba(255,255,255,.55)}
+.doors .door::after{content:"";position:absolute;left:0;right:0;top:26%;height:9px;background:rgba(255,255,255,.55)}
+.doors .door:nth-child(3n)::before,.doors .door:nth-child(3n)::after{background:rgba(200,50,60,.3)}
+.door b,.door small{position:relative;z-index:1;line-height:1.1}
+.door small{font:700 .65rem system-ui}
+.door.done::before,.door.done::after{display:none}
+.door.today{animation:glow 1.8s ease-in-out infinite alternate,meneo 2.4s ease-in-out infinite}
+.door.abre{animation:abre .8s var(--spring)}
+@keyframes meneo{80%,100%{transform:rotate(0)}85%{transform:rotate(-6deg)}90%{transform:rotate(6deg)}95%{transform:rotate(-3deg)}}
+@keyframes abre{from{transform:perspective(300px) rotateY(-180deg) scale(1.2)}}
+
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   .blob,.sf-btn svg,.lights,.flake,.orn,.door{animation:none!important}
@@ -343,19 +359,10 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:90px;z-inde
       <section class="game glass" id="adv" aria-label="Calendario de adviento" hidden>
         <h3 class="g-title">Calendario de adviento</h3>
         <p class="g-sub">Cada día se abre una puerta nueva.</p>
-        <svg class="arbol" viewBox="0 0 200 220" role="img" aria-label="Árbol de Navidad que se decora">
-          <rect x="88" y="184" width="24" height="30" rx="4" fill="#7A5230"/>
-          <path d="M100 22 58 80h20L40 132h26L22 190h156l-44-58h26l-38-52h20Z" fill="#2F6B4F" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
-          <g stroke="#fff" stroke-width="2">
-            <circle class="adorno" cx="62" cy="172" r="9" fill="#C8323C"/>
-            <circle class="adorno" cx="138" cy="170" r="9" fill="#fff" stroke="#C8323C"/>
-            <circle class="adorno" cx="101" cy="150" r="9" fill="#C8323C"/>
-            <circle class="adorno" cx="76" cy="121" r="8" fill="#fff" stroke="#C8323C"/>
-            <circle class="adorno" cx="122" cy="108" r="8" fill="#C8323C"/>
-            <circle class="adorno" cx="94" cy="72" r="8" fill="#fff" stroke="#C8323C"/>
-            <path class="adorno" d="m100 4 6 13 14 2-10 10 3 14-13-7-13 7 3-14-10-10 14-2Z" fill="#C8323C"/>
-          </g>
-        </svg>
+        <canvas id="arbol" role="img" aria-label="Árbol en 3D. Desliza para girarlo y toca un adorno para leer su frase."></canvas>
+        <p class="g-sub">Desliza para girarlo. Toca un adorno, la estrella o las ramas.</p>
+        <div class="tree-ui"><button class="btn soft" id="luces" type="button">Apagar luces</button></div>
+        <div class="barra"><i id="barra"></i></div><p class="g-sub" id="adv-info"></p>
         <div class="doors" id="doors"></div>
       </section>
     </div>
@@ -500,6 +507,7 @@ Gabriel.`
 const START_DATE = parseLocalDate("2024-11-10");
 const SPECIAL_DATE = parseLocalDate("2026-12-25");
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PRUEBA = false;
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const sfIcon = (n, c) => `<svg class="${c||''}" viewBox="0 0 ${n==='petal'?24:64} ${n==='petal'?24:64}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -508,8 +516,8 @@ const fmtLarga = (d) => d.toLocaleDateString('es-ES', {day:'numeric', month:'lon
 const pad = (n) => String(n).padStart(2, '0');
 const dayKey = (d) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
 const store = {
-  get(k, def){ try{ const v = localStorage.getItem(k); return v === null ? def : JSON.parse(v); }catch(_){ return def; } },
-  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(_){} }
+  get(k, def){ try{ const v = localStorage.getItem((PRUEBA ? 'p_' : '') + k); return v === null ? def : JSON.parse(v); }catch(_){ return def; } },
+  set(k, v){ try{ localStorage.setItem((PRUEBA ? 'p_' : '') + k, JSON.stringify(v)); }catch(_){} }
 };
 
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -609,7 +617,7 @@ const PAGE = 4;
 /* ---------- lista de cartas ---------- */
 let disp = [], currentIdx = -1;
 function buildData(){
-  const now = new Date(), todas = TODAS;
+  const now = PRUEBA ? new Date(2027, 0, 2) : new Date(), todas = TODAS;
   disp = todas.filter(c => now >= c.fecha);
   const bloq = todas.filter(c => now < c.fecha).slice(0, 2);
   return {now, abiertas:disp, bloq};
@@ -764,30 +772,87 @@ const ADV = [
 ];
 const advOpen = new Set(store.get('adv2531', [])), advEl = $('adv'), doorsEl = $('doors');
 const doorDate = (d) => new Date(ADV_YEAR, 11, d);
-function decorar(){ document.querySelectorAll('.adorno').forEach((a, i) => a.classList.toggle('on', i < advOpen.size)); }
 function paintAdv(){
-  const won = store.get('won', false), now = new Date();
+  const won = PRUEBA || store.get('won', false), now = new Date();
   advEl.hidden = !won; if(!won) return;
-  decorar();
-  doorsEl.innerHTML = ADV.map((_, i) => { const d = ADV_START + i, ok = now >= doorDate(d), done = advOpen.has(d);
-    return `<button class="door${ok ? '' : ' wait'}${done ? ' done' : ''}${ok && !done && now < doorDate(d + 1) ? ' today' : ''}" data-d="${d}" data-sfx="${ok ? 'open' : 'lock'}" type="button" aria-label="Puerta ${d}">${d}</button>`; }).join('');
+  doorsEl.innerHTML = ADV.map((_, i) => { const d = ADV_START + i, ok = PRUEBA || now >= doorDate(d), done = advOpen.has(d);
+    return `<button class="door${ok ? '' : ' wait'}${done ? ' done' : ''}${ok && !done && now < doorDate(d + 1) ? ' today' : ''}" data-d="${d}" data-sfx="${ok ? 'open' : 'lock'}" type="button" aria-label="Puerta ${d}"><b>${d}</b><small>${done ? 'leer' : 'dic'}</small></button>`; }).join('');
+  $('barra').style.width = (advOpen.size / ADV.length * 100) + '%'; info();
 }
+function info(){
+  let t = `${advOpen.size} de ${ADV.length} regalos abiertos.`;
+  const i = ADV.findIndex((_, i) => new Date() < doorDate(ADV_START + i));
+  if(i >= 0 && !PRUEBA){ const m = Math.ceil((doorDate(ADV_START + i) - new Date()) / 60000); t += ` El próximo en ${Math.floor(m/1440)}d ${Math.floor(m%1440/60)}h ${m%60}min.`; }
+  $('adv-info').textContent = t;
+}
+setInterval(info, 30000);
 doorsEl.addEventListener('click', (e) => {
   const b = e.target.closest('.door'); if(!b) return;
   const d = +b.dataset.d;
-  if(new Date() < doorDate(d)){ showToast(`Todavía no. Esta puerta se abre el ${d} de diciembre.`, 'lock'); return; }
-  advOpen.add(d); store.set('adv2531', [...advOpen]); b.classList.remove('wait', 'today'); b.classList.add('done');
-  decorar();
-  const r = b.getBoundingClientRect(); burst(r.left + r.width/2, r.top + r.height/2, 8);
+  if(!PRUEBA && new Date() < doorDate(d)){ showToast(`Todavía no. Esta puerta se abre el ${d} de diciembre.`, 'lock'); return; }
+  advOpen.add(d); store.set('adv2531', [...advOpen]); const nuevo = !b.classList.contains('done'), r = b.getBoundingClientRect(); paintAdv();
+  if(nuevo) doorsEl.querySelector(`[data-d="${d}"]`).classList.add('abre');
+  burst(r.left + r.width/2, r.top + r.height/2, 8);
   paintLetter(`${d} de diciembre`, 'Una sorpresa para ti', ADV[d - ADV_START], false); openModal();
 });
 paintAdv();
+
+/* ---------- árbol 3D ---------- */
+(() => {
+  const cv = $('arbol'), x = cv.getContext('2d'), TAU = Math.PI * 2;
+  let ang = 0, vel = .006, luces = true, sacude = 0, down = null, hits = [];
+  const polar = (h, a, r) => ({h, x:Math.cos(a) * r, z:Math.sin(a) * r});
+  const radio = (h) => .08 + h * .72 + (h * 5 % 1) * .2;
+  const ramas = Array.from({length:850}, (_, i) => { const h = Math.sqrt((i + .5) / 850); return {...polar(h, i * 2.39996, radio(h) * (.55 + Math.random() * .45)), t:0}; });
+  const focos = Array.from({length:70}, (_, i) => { const h = .08 + i / 76; return {...polar(h, i * .55, radio(h) * 1.02), t:1, i}; });
+  const bolas = ADV.map((_, i) => { const h = .92 - i * .11; return {...polar(h, i * 2.6 + 1, radio(h) * 1.08), t:2, i}; });
+  const todo = [...ramas, ...focos, ...bolas];
+  function draw(){
+    requestAnimationFrame(draw);
+    if(!cv.offsetParent || document.hidden) return;
+    const w = cv.clientWidth, H = cv.clientHeight, q = devicePixelRatio || 1;
+    if(cv.width !== Math.round(w * q)){ cv.width = w * q; cv.height = H * q; }
+    x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, w, H);
+    if(!down){ ang += vel; vel += ((REDUCED ? 0 : .006) - vel) * .03; }
+    sacude *= .94;
+    const R = Math.min(w * .38, 125), top = 48, alto = H - 90, c = Math.cos(ang), sn = Math.sin(ang), now = Date.now();
+    const pr = (p) => { const rx = p.x * c - p.z * sn, z = p.x * sn + p.z * c, k = 1 / (1 - z * .22); return {p, z, k, X:w/2 + rx * R * k + Math.sin(now / 40 + p.h * 9) * sacude * p.h, Y:top + p.h * alto + z * 12}; };
+    x.fillStyle = '#7A5230'; x.fillRect(w/2 - 13, top + alto - 5, 26, 34);
+    hits = [];
+    todo.map(pr).sort((a, b) => a.z - b.z).forEach(o => {
+      const {p, X, Y, k, z} = o;
+      if(p.t === 0){ x.fillStyle = `hsl(145,48%,${24 + z * 16}%)`; x.beginPath(); x.ellipse(X, Y, 7 * k, 4 * k, p.x, 0, TAU); x.fill(); }
+      else if(p.t === 1){ const col = p.i % 2 ? '#ff5965' : '#fff'; x.fillStyle = col; x.shadowColor = col; x.shadowBlur = luces ? 12 : 0; x.globalAlpha = luces ? .6 + .4 * Math.sin(now / 300 + p.i) : .25; x.beginPath(); x.arc(X, Y, 2.6 * k, 0, TAU); x.fill(); x.shadowBlur = 0; x.globalAlpha = 1; }
+      else if(advOpen.has(ADV_START + p.i)){
+        const r = 10 * k, g = x.createRadialGradient(X - r/3, Y - r/3, 1, X, Y, r); g.addColorStop(0, '#fff'); g.addColorStop(.5, p.i % 2 ? '#e8edea' : '#e23b48'); g.addColorStop(1, p.i % 2 ? '#9fb3a8' : '#8e1822');
+        x.fillStyle = g; x.beginPath(); x.arc(X, Y, r, 0, TAU); x.fill(); hits.push({X, Y, r:r + 10, i:p.i});
+      }
+    });
+    const full = advOpen.size === ADV.length, sy = top - 12;
+    x.beginPath(); for(let i = 0; i < 10; i++){ const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 8 : 19; x.lineTo(w/2 + Math.cos(a) * r, sy + Math.sin(a) * r); }
+    x.closePath(); x.fillStyle = full ? '#e23b48' : 'rgba(255,255,255,.35)'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.shadowColor = '#fff'; x.shadowBlur = full && luces ? 20 : 0; x.fill(); x.stroke(); x.shadowBlur = 0;
+    hits.push({X:w/2, Y:sy, r:22, i:-1});
+  }
+  cv.addEventListener('pointerdown', (e) => { down = {x:e.clientX, y:e.clientY, last:e.clientX}; vel = 0; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => { if(!down) return; vel = (e.clientX - down.last) * .01; ang += vel; down.last = e.clientX; });
+  cv.addEventListener('pointercancel', () => down = null);
+  cv.addEventListener('pointerup', (e) => {
+    if(!down) return;
+    const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8; down = null; if(!tap) return;
+    const b = cv.getBoundingClientRect(), h = [...hits].reverse().find(h => Math.hypot(e.clientX - b.left - h.X, e.clientY - b.top - h.Y) < h.r);
+    if(h && h.i >= 0){ sfx('open'); paintLetter(`${ADV_START + h.i} de diciembre`, 'Una sorpresa para ti', ADV[h.i], false); openModal(); }
+    else if(h){ if(advOpen.size === ADV.length){ sfx('sparkle'); rain(); } else showToast('La estrella se enciende al abrir los 7 regalos.', 'sparkle'); }
+    else { sacude = 9; sfx('petal'); burst(e.clientX, e.clientY, 10); }
+  });
+  $('luces').addEventListener('click', (e) => { luces = !luces; e.currentTarget.textContent = luces ? 'Apagar luces' : 'Encender luces'; });
+  draw();
+})();
 
 /* ---------- sudoku fácil ---------- */
 (() => {
   const {P, make} = SUDOKU, grid = $('sgrid');
   let g = store.get('sdk', null), sel = -1;
-  if(!(g && g.puz && g.sol && g.cur)) g = make();
+  if(!(g && g.puz && g.sol && g.cur)){ g = make(); if(PRUEBA) g.cur = g.sol.slice(); }
   grid.innerHTML = Array.from({length:9}, (_, b) => '<div class="box">' + Array.from({length:9}, (_, k) => { const i = ((b / 3 | 0) * 3 + (k / 3 | 0)) * 9 + (b % 3) * 3 + k % 3; return `<button class="sc" type="button" data-i="${i}" aria-label="Fila ${(i / 9 | 0) + 1}, columna ${i % 9 + 1}"></button>`; }).join('') + '</div>').join('');
   const cells = []; grid.querySelectorAll('.sc').forEach(b => cells[+b.dataset.i] = b);
   $('pad').innerHTML = [1,2,3,4,5,6,7,8,9].map(d => `<button class="btn soft" type="button" data-d="${d}">${d}</button>`).join('') + `<button class="btn soft" type="button" data-d="0" aria-label="Borrar">${icon('close')}</button>`;
@@ -844,9 +909,9 @@ function fuegos(){
     sfx('sparkle');
   }, k * 500);
 }
-let faltaba = null;
+let faltaba = null, simula = 0;
 function anoNuevo(){
-  const ms = ANO_NUEVO - new Date();
+  const ms = ANO_NUEVO - new Date() - simula;
   if(ms > 0){
     const d = Math.floor(ms/86400000), h = Math.floor(ms%86400000/3600000), m = Math.floor(ms%3600000/60000), seg = Math.floor(ms%60000/1000);
     $('nye-reloj').textContent = `${d}d ${pad(h)}h ${pad(m)}m ${pad(seg)}s`;
@@ -859,6 +924,11 @@ function anoNuevo(){
 }
 $('nye-btn').addEventListener('click', fuegos);
 anoNuevo(); setInterval(anoNuevo, 1000);
+if(PRUEBA){
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn soft'; b.textContent = 'Probar Año Nuevo (5 s)';
+  b.onclick = () => { simula = ANO_NUEVO - new Date() - 5000; anoNuevo(); b.remove(); };
+  document.querySelector('.nye').appendChild(b);
+}
 
 /* ---------- arranque ---------- */
 refresh(); daily(new Date()); tick(); setInterval(tick, 1000); document.addEventListener('visibilitychange', tick);
